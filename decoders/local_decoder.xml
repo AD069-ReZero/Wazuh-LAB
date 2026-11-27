@@ -1,0 +1,18 @@
+<!--
+  Custom Wazuh Decoders
+  Deploy to Kali Linux Wazuh Manager at:
+    /var/ossec/etc/decoders/local_decoder.xml
+
+  Note:
+  - Standard SSH (sshd), Windows Eventchannel (windows_eventchannel), and
+    Nginx/Apache Common/Combined logs (web-accesslog) are ALREADY decoded by
+    built-in decoders in /var/ossec/ruleset/decoders/.
+  - Use local_decoder.xml for custom log formats (or child decoders) that
+    built-in decoders do not parse.
+-->
+
+<decoder name="custom-web-access">
+  <prematch type="pcre2">^CUSTOM-WEB\s+</prematch>
+  <regex type="pcre2">^CUSTOM-WEB\s+srcip=(\S+)\s+method=(\S+)\s+uri=(\S+)\s+status=(\d+)\s+ua="([^"]*)"</regex>
+  <order>srcip, action, url, id, extra_data</order>
+</decoder>

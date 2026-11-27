@@ -1,0 +1,170 @@
+<!--
+  Custom Wazuh Detection Rules
+  Deploy to Kali Linux Wazuh Manager at:
+    /var/ossec/etc/rules/local_rules.xml
+
+  Custom rule IDs in Wazuh MUST be between 100000 and 120000.
+  Validate after editing with:
+    sudo /var/ossec/bin/wazuh-logtest
+-->
+
+<!-- ========================================================= -->
+<!-- 1. SSH Brute-Force & Authentication Monitoring (Kali/Linux) -->
+<!-- ========================================================= -->
+<group name="custom_ssh_auth,authentication_failed,">
+
+  <rule id="100100" level="5">
+    <if_sid>5716, 5760</if_sid>
+    <description>Custom SSH: Failed authentication attempt from $(srcip)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>authentication_failed,pci_dss_10.2.4,pci_dss_10.2.5,</group>
+  </rule>
+
+  <rule id="100101" level="10" frequency="5" timeframe="60">
+    <if_matched_sid>100100</if_matched_sid>
+    <same_source_ip />
+    <description>Custom SSH: Brute-force attack detected (5+ failed logins in 60s) from $(srcip)</description>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+    <group>authentication_failures,brute_force,attack,</group>
+  </rule>
+
+</group>
+
+<!-- ========================================================= -->
+<!-- 2. Windows Endpoint Security Monitoring (Windows Agent)   -->
+<!-- ========================================================= -->
+<group name="custom_windows_security,windows,">
+
+  <!-- Built-in SID 60122 = Windows Event ID 4625 (An account failed to log on) -->
+  <rule id="100110" level="10" frequency="5" timeframe="60">
+    <if_matched_sid>60122</if_matched_sid>
+    <same_field>win.eventdata.ipAddress</same_field>
+    <description>Custom Windows: Multiple failed logons / RDP brute-force detected (Event ID 4625) from $(win.eventdata.ipAddress)</description>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+    <group>authentication_failures,windows_security,</group>
+  </rule>
+
+  <!-- Built-in SID 60109 = Windows Event ID 4720 (A user account was created) -->
+  <rule id="100111" level="8">
+    <if_sid>60109</if_sid>
+    <description>Custom Windows: New local user account created ($(win.eventdata.targetUserName)) by $(win.eventdata.subjectUserName)</description>
+    <mitre>
+      <id>T1136.001</id>
+    </mitre>
+    <group>account_creation,windows_security,</group>
+  </rule>
+
+</group>
+
+<!-- ========================================================= -->
+<!-- 3. Custom Web Decoder Attack Rules (custom-web-access)    -->
+<!-- ========================================================= -->
+<group name="custom_web_attacks,web,">
+
+  <rule id="100200" level="3">
+    <decoded_as>custom-web-access</decoded_as>
+    <description>Custom Web Access log event from $(srcip) requesting $(url)</description>
+  </rule>
+
+  <rule id="100201" level="10">
+    <if_sid>100200</if_sid>
+    <url type="pcre2">(?i)(union(\s|\+|%20)+select|select(\s|\+|%20)+.+(\s|\+|%20)+from|sleep\(|benchmark\(|or(\s|\+|%20)+1=1|'%20or%20'|'--)</url>
+    <description>Custom Web: SQL Injection (SQLi) attempt from $(srcip) against $(url)</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>web_attack,sqli,</group>
+  </rule>
+
+  <rule id="100202" level="8">
+    <if_sid>100200</if_sid>
+    <url type="pcre2">(?i)(&lt;script|%3cscript|javascript:|onerror=|onload=|alert\()</url>
+    <description>Custom Web: Cross-Site Scripting (XSS) payload detected from $(srcip) against $(url)</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>web_attack,xss,</group>
+  </rule>
+
+  <rule id="100203" level="10">
+    <if_sid>100200</if_sid>
+    <url type="pcre2">(?i)(\.\./|\.\.\\|%2e%2e%2f|%2e%2e/|/etc/passwd|/etc/shadow|windows/win\.ini|boot\.ini)</url>
+    <description>Custom Web: Path Traversal / LFI attempt from $(srcip) against $(url)</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>web_attack,lfi,path_traversal,</group>
+  </rule>
+
+  <rule id="100204" level="8">
+    <if_sid>100200</if_sid>
+    <extra_data type="pcre2">(?i)(sqlmap|nikto|gobuster|dirbuster|ffuf|wfuzz|nuclei|wpscan)</extra_data>
+    <description>Custom Web: Automated vulnerability scanner / dir-buster User-Agent ($(extra_data)) from $(srcip)</description>
+    <mitre>
+      <id>T1595.002</id>
+    </mitre>
+    <group>web_scan,recon,</group>
+  </rule>
+
+  <rule id="100205" level="5">
+    <if_sid>100200</if_sid>
+    <id>^404$</id>
+    <description>Custom Web: HTTP 404 Not Found from $(srcip) for $(url)</description>
+  </rule>
+
+  <rule id="100206" level="8" frequency="15" timeframe="30">
+    <if_matched_sid>100205</if_matched_sid>
+    <same_source_ip />
+    <description>Custom Web: Directory busting / 404 flood detected (15+ 404s in 30s) from $(srcip)</description>
+    <mitre>
+      <id>T1083</id>
+      <id>T1595.003</id>
+    </mitre>
+    <group>web_scan,directory_busting,</group>
+  </rule>
+
+</group>
+
+<!-- ========================================================= -->
+<!-- 4. Standard Nginx/Apache Access Log Attack Rules          -->
+<!--    (Uses Wazuh built-in web-accesslog decoder: SID 31100) -->
+<!-- ========================================================= -->
+<group name="custom_standard_web_attacks,web,accesslog,">
+
+  <rule id="100211" level="10">
+    <if_sid>31100, 31101</if_sid>
+    <url type="pcre2">(?i)(union(\s|\+|%20)+select|select(\s|\+|%20)+.+(\s|\+|%20)+from|sleep\(|benchmark\(|or(\s|\+|%20)+1=1|'%20or%20')</url>
+    <description>Standard Web: SQL Injection (SQLi) attempt in access log from $(srcip) against $(url)</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>web_attack,sqli,</group>
+  </rule>
+
+  <rule id="100212" level="8">
+    <if_sid>31100, 31101</if_sid>
+    <url type="pcre2">(?i)(&lt;script|%3cscript|javascript:|onerror=|onload=|alert\()</url>
+    <description>Standard Web: Cross-Site Scripting (XSS) payload in access log from $(srcip) against $(url)</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>web_attack,xss,</group>
+  </rule>
+
+  <rule id="100213" level="10">
+    <if_sid>31100, 31101</if_sid>
+    <url type="pcre2">(?i)(\.\./|\.\.\\|%2e%2e%2f|%2e%2e/|/etc/passwd|/etc/shadow|windows/win\.ini|boot\.ini)</url>
+    <description>Standard Web: Path Traversal / LFI attempt in access log from $(srcip) against $(url)</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>web_attack,lfi,path_traversal,</group>
+  </rule>
+
+</group>

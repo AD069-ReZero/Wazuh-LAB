@@ -1,0 +1,57 @@
+<!--
+  Example Windows Wazuh Agent Configuration
+  Target path on Windows: C:\Program Files (x86)\ossec-agent\ossec.conf
+  Replace KALI_MANAGER_IP with your Kali Linux IP address, then restart WazuhSvc:
+    Restart-Service -Name WazuhSvc
+-->
+
+<ossec_config>
+  <client>
+    <server>
+      <address>KALI_MANAGER_IP</address>
+      <port>1514</port>
+      <protocol>tcp</protocol>
+    </server>
+    <config-profile>windows, windows10</config-profile>
+    <notify_time>10</notify_time>
+    <time-reconnect>60</time-reconnect>
+    <auto_restart>yes</auto_restart>
+    <crypto_method>aes</crypto_method>
+  </client>
+
+  <!-- Windows Event Logs collected via Eventchannel -->
+  <localfile>
+    <location>Security</location>
+    <log_format>eventchannel</log_format>
+    <query>Event/System[EventID != 5145 and EventID != 5156 and EventID != 5447 and
+      EventID != 4656 and EventID != 4658 and EventID != 4663 and EventID != 4660 and
+      EventID != 4670 and EventID != 4690 and EventID != 4703 and EventID != 4907 and
+      EventID != 5152 and EventID != 5157]</query>
+  </localfile>
+
+  <localfile>
+    <location>System</location>
+    <log_format>eventchannel</log_format>
+  </localfile>
+
+  <localfile>
+    <location>Application</location>
+    <log_format>eventchannel</log_format>
+  </localfile>
+
+  <!-- Optional: Monitor a local Windows web server log (e.g., XAMPP Apache / Nginx) -->
+  <!--
+  <localfile>
+    <log_format>apache</log_format>
+    <location>C:\xampp\apache\logs\access.log</location>
+  </localfile>
+  -->
+
+  <!-- Optional: Monitor custom web app log formatted for custom-web-access decoder -->
+  <!--
+  <localfile>
+    <log_format>syslog</log_format>
+    <location>C:\inetpub\logs\custom_web.log</location>
+  </localfile>
+  -->
+</ossec_config>
